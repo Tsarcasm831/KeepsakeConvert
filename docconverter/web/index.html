@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocConverter</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <img src="/icon.svg" alt="" width="36" height="36">
+  <h1>DocConverter</h1>
+  <p class="private">Files never leave this computer</p>
+</header>
+
+<main>
+  <section id="drop" class="drop">
+    <h2>Drop your files here</h2>
+    <p>Publisher, Word, PDF, Excel, PowerPoint, e-books, photos and more</p>
+    <button type="button" id="browse" class="primary">Choose files</button>
+    <input type="file" id="picker" multiple hidden>
+  </section>
+
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <section id="work" hidden aria-label="Your files">
+    <div class="bar">
+      <label for="all">Convert everything to</label>
+      <select id="all"></select>
+      <span class="grow"></span>
+      <button type="button" id="settings-open" class="plain">Settings</button>
+      <button type="button" id="clear" class="plain">Clear all</button>
+    </div>
+    <ul id="files" class="files"></ul>
+    <div class="finish">
+      <button type="button" id="save-all" class="secondary" hidden>Save all as a zip</button>
+      <button type="button" id="convert-all" class="primary">Convert</button>
+    </div>
+  </section>
+</main>
+<p id="live" class="unseen" aria-live="polite"></p>
+
+<dialog id="formats" aria-labelledby="formats-title">
+  <div class="sheet-head">
+    <h2 id="formats-title">Convert to</h2>
+    <button type="button" class="plain" data-close>Close</button>
+  </div>
+  <input type="search" id="search" placeholder="Search formats, such as Word or jpg" aria-label="Search formats">
+  <div id="groups"></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="sheet-head">
+    <h2 id="settings-title">Settings</h2>
+    <button type="button" class="plain" data-close>Done</button>
+  </div>
+  <div class="field">
+    <label for="pages">Pages to convert</label>
+    <input id="pages" placeholder="All pages" autocomplete="off" aria-describedby="pages-help">
+    <small id="pages-help">For example 1-3,7. Leave empty for all pages.</small>
+  </div>
+  <div class="field">
+    <label for="dpi">Picture sharpness when turning pages into images</label>
+    <select id="dpi">
+      <option value="100">Screen (100 dpi)</option>
+      <option value="200" selected>Good (200 dpi)</option>
+      <option value="300">Print (300 dpi)</option>
+      <option value="600">Finest, large files (600 dpi)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="quality">Photo quality for JPG, WebP and AVIF</label>
+    <select id="quality">
+      <option value="75">Smaller files</option>
+      <option value="92" selected>High</option>
+      <option value="100">Highest</option>
+    </select>
+  </div>
+  <div class="field" id="language-field">
+    <label for="language">Language of scanned pages</label>
+    <select id="language"></select>
+  </div>
+</dialog>
+<div id="veil" class="veil" hidden><p>Drop to add your files</p></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Private documents must never be committed: nothing in the main folder but the program itself.
+/*
+!/.gitignore
+!/README.md
+!/DocConverter.bat
+!/setup.ps1
+!/requirements*.txt
+!/requirements*.lock
+!/docconverter/
+!/tests/
+*.pub
+*.pdf
+*.docx
+!/tests/data/SampleNewsletter.pub
+
+# Secrets
+.env*
+*.pem
+*.key
+*.pfx
+
+__pycache__/
+*.pyc
+*.log
