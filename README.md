@@ -1,4 +1,4 @@
-# DocConverter
+# KeepsakeConvert
 
 Converts documents, e-books, spreadsheets, presentations, pictures, videos and music on your own computer, and makes
 them smaller. Nothing is uploaded.
@@ -6,8 +6,8 @@ It was made to rescue Microsoft Publisher (`.pub`) files now that Microsoft has 
 
 ## Use it
 
-1. Double-click **DocConverter.bat**.
-2. Drop files into the window. It recognizes each file and suggests what to convert it to.
+1. Double-click **KeepsakeConvert.bat**.
+2. Drop files or whole folders into the window, up to 500 at once. It recognizes each file and suggests what to convert it to.
 3. Pick a format, press **Convert**, then **Save**.
 
 Your original files are never changed. The working copies are deleted shortly after you close the window.
@@ -55,12 +55,12 @@ its own temporary folder. For all converters except LibreOffice, that process ha
 no way to do the same for LibreOffice without administrator rights, so a document that managed to take over LibreOffice
 could send itself out, but none of your other files.
 
-A small log in `%LOCALAPPDATA%\DocConverter` records refusals, conversions and deletions by type only, never a file name.
+A small log in `%LOCALAPPDATA%\KeepsakeConvert` records refusals, conversions and deletions by type only, never a file name.
 
 ## For developers
 
-Publisher files go through LibreOffice, then `docconverter/pubfix.py` repairs what its importer loses: text wrapping,
-page numbers, picture cropping and rotation, line breaks, linked columns. `docconverter/convert.py` plans every other route.
+Publisher files go through LibreOffice, then `keepsakeconvert/pubfix.py` repairs what its importer loses: text wrapping,
+page numbers, picture cropping and rotation, line breaks, linked columns. `keepsakeconvert/convert.py` plans every other route.
 
     runtime\python -m pip install --require-hashes -r requirements-dev.lock
     runtime\python -m pytest                                 # tests

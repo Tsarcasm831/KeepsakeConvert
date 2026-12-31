@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from docconverter import convert, formats  # noqa: E402
+from keepsakeconvert import convert, formats  # noqa: E402
 
 WORDS = "Kitten Жук 1942"
 

@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DocConverter</title>
+<title>KeepsakeConvert</title>
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
   <img src="/icon.svg" alt="" width="36" height="36">
-  <h1>DocConverter</h1>
+  <h1>KeepsakeConvert</h1>
   <p class="private">Files never leave this computer</p>
 </header>
 
 <main>
   <section id="drop" class="drop">
-    <h2>Drop your files here</h2>
+    <h2>Drop your files or folders here</h2>
     <p>Publisher, Word, PDF, Excel, PowerPoint, e-books, photos, videos, music and more</p>
     <button type="button" id="browse" class="primary">Choose files</button>
     <input type="file" id="picker" multiple hidden>
@@ -34,6 +34,7 @@
     </div>
     <ul id="files" class="files"></ul>
     <div class="finish">
+      <span id="tally" class="grow"></span>
       <button type="button" id="save-all" class="secondary" hidden>Save all as a zip</button>
       <button type="button" id="convert-all" class="primary">Convert</button>
     </div>

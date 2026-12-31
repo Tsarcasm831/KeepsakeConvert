@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from docconverter import convert
+from keepsakeconvert import convert
 
 PAGE = """<!DOCTYPE html><html><head><title>t</title><meta http-equiv="refresh" content="0;url=http://evil.example/r">
 <script>evil()</script><style>p{background:url(http://evil.example/c)}</style></head><body onload="evil()">

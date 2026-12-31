@@ -22,12 +22,13 @@ import subprocess
 import threading
 import time
 import winreg
+from contextlib import contextmanager
 from contextvars import ContextVar
 from ctypes import wintypes as w
 from functools import lru_cache
 from pathlib import Path
 
-NAME = "DocConverter.Worker"
+NAME = "KeepsakeConvert.Worker"
 MEMORY = 6 * 1024 ** 3
 PROCESSES = 60
 
@@ -130,6 +131,18 @@ def _sid(text: str) -> ctypes.c_void_p:
     return sid
 
 
+@contextmanager
+def _turn():
+    """One program at a time, for what may only be set up once on this computer."""
+    turn = _check(_kernel.CreateMutexW(None, False, f"Local\\{NAME}"))
+    _kernel.WaitForSingleObject(turn, 60_000)
+    try:
+        yield
+    finally:
+        _kernel.ReleaseMutex(turn)
+        _kernel.CloseHandle(turn)
+
+
 _REGISTERED = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings"
 
 
@@ -139,18 +152,13 @@ def _container() -> ctypes.c_void_p:
     if _userenv.DeriveAppContainerSidFromAppContainerName(NAME, ctypes.byref(sid)):
         raise OSError("The protected area for conversions could not be set up.")
     # Two programs registering at once can undo each other, so take turns and only do it when needed.
-    turn = _check(_kernel.CreateMutexW(None, False, f"Local\\{NAME}"))
-    _kernel.WaitForSingleObject(turn, 30_000)
-    try:
+    with _turn():
         try:
             winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{_REGISTERED}\\{_text(sid)}"))
         except FileNotFoundError:
             made = ctypes.c_void_p()
             if _userenv.CreateAppContainerProfile(NAME, NAME, "Runs document conversions safely", None, 0, ctypes.byref(made)):
                 raise OSError("The protected area for conversions could not be set up.") from None
-    finally:
-        _kernel.ReleaseMutex(turn)
-        _kernel.CloseHandle(turn)
     return sid
 
 
@@ -203,7 +211,7 @@ class _Security(ctypes.Structure):
 @lru_cache(maxsize=1)
 def _desktop() -> str:
     """An invisible desktop for caged programs: they can neither show windows to the user nor reach the user's."""
-    name = f"DocConverter-{os.getpid()}"
+    name = f"KeepsakeConvert-{os.getpid()}"
     descriptor = ctypes.c_void_p()
     _check(_advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
         "D:(A;;0xf01ff;;;IU)(A;;0xf01ff;;;AC)S:(ML;;NW;;;LW)", 1, ctypes.byref(descriptor), None))
@@ -277,16 +285,16 @@ def remove(folder: Path) -> None:
 
 def let_read(folder: Path) -> None:
     """Let the container read a program folder. The permission stays, so this is quick after the first time."""
+    identity()  # it takes a turn of its own
     with _readable_lock:
         if folder in _readable:
             return
         # Files in Program Files are open to containers already.
         if not folder.is_relative_to(os.environ.get("ProgramFiles", r"C:\Program Files")):
-            listed = subprocess.run([str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/icacls.exe"), str(folder),
-                                     "/findsid", f"*{identity()}"], capture_output=True, text=True, errors="replace",
-                                    creationflags=subprocess.CREATE_NO_WINDOW).stdout
-            if str(folder).lower() not in listed.lower():
-                _icacls(str(folder), "/grant", f"*{identity()}:(OI)(CI)(RX)", "/q")
+            with _turn():  # another program may be halfway through the same folder
+                listed = _icacls(str(folder), "/findsid", f"*{identity()}")
+                if str(folder).lower() not in listed.lower():
+                    _icacls(str(folder), "/grant", f"*{identity()}:(OI)(CI)(RX)", "/q")
         _readable.add(folder)
 
 

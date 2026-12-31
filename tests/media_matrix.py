@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from docconverter import convert, engines, formats, media  # noqa: E402
+from keepsakeconvert import convert, engines, formats, media  # noqa: E402
 
 SECONDS = 4
 MADE_BY = {  # for formats that are read but never written

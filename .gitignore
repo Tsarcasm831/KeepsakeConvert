@@ -2,11 +2,11 @@
 /*
 !/.gitignore
 !/README.md
-!/DocConverter.bat
+!/KeepsakeConvert.bat
 !/setup.ps1
 !/requirements*.txt
 !/requirements*.lock
-!/docconverter/
+!/keepsakeconvert/
 !/tests/
 *.pub
 *.pdf

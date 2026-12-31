@@ -7,9 +7,9 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from docconverter import convert, engines, formats
-from docconverter.engines import ConversionError
-from docconverter.server import create_app
+from keepsakeconvert import convert, engines, formats
+from keepsakeconvert.engines import ConversionError
+from keepsakeconvert.server import create_app
 
 PUB = Path(__file__).parent / "data" / "SampleNewsletter.pub"
 if not all(engines.available().values()):
@@ -79,7 +79,7 @@ def test_page_choice_and_image_zip(newsletter, tmp_path):
 def test_through_the_server(tmp_path):
     app = create_app(tmp_path / "work")
     client = app.test_client()
-    client.environ_base["HTTP_X_DOCCONVERTER"] = app.extensions["docconverter"]["key"]
+    client.environ_base["HTTP_X_KEEPSAKECONVERT"] = app.extensions["keepsakeconvert"]["key"]
     job = client.post("/api/files", data={"file": (io.BytesIO(PUB.read_bytes()), "Письмо.pub")}).get_json()
     assert (job["format"], job["suggested"][0]) == ("pub", "pdf")
     client.post(f"/api/files/{job['id']}/convert", json={"target": "pdf"})

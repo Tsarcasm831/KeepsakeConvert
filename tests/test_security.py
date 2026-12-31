@@ -3,9 +3,9 @@ import zipfile
 
 import pytest
 
-from docconverter import convert, engines, safety
-from docconverter.engines import ConversionError
-from docconverter.server import create_app
+from keepsakeconvert import convert, engines, safety
+from keepsakeconvert.engines import ConversionError
+from keepsakeconvert.server import create_app
 
 
 @pytest.fixture
@@ -15,8 +15,8 @@ def app(tmp_path):
 
 def test_nothing_private_works_without_the_key(app):
     stranger = app.test_client()
-    key = app.extensions["docconverter"]["key"]
-    for headers in ({}, {"X-DocConverter": "1"}, {"X-DocConverter": ""}, {"Cookie": f"key={key}"}):
+    key = app.extensions["keepsakeconvert"]["key"]
+    for headers in ({}, {"X-KeepsakeConvert": "1"}, {"X-KeepsakeConvert": ""}, {"Cookie": f"key={key}"}):
         assert stranger.get("/api/info", headers=headers).status_code == 403
         assert stranger.post("/api/files", data={"file": (io.BytesIO(b"x"), "a.txt")}, headers=headers).status_code == 403
         assert stranger.post("/api/bundle", headers=headers).status_code == 403
@@ -27,7 +27,7 @@ def test_nothing_private_works_without_the_key(app):
 
 def test_other_sites_and_addresses_are_refused_even_with_the_key(app):
     client = app.test_client()
-    client.environ_base["HTTP_X_DOCCONVERTER"] = app.extensions["docconverter"]["key"]
+    client.environ_base["HTTP_X_KEEPSAKECONVERT"] = app.extensions["keepsakeconvert"]["key"]
     assert client.get("/api/info").status_code == 200
     for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}, {"Sec-Fetch-Site": "same-site"}):
         assert client.get("/api/info", headers=headers).status_code == 403
@@ -35,12 +35,12 @@ def test_other_sites_and_addresses_are_refused_even_with_the_key(app):
 
 def test_save_links_work_once_and_bundles_are_cleaned_up(app, caplog):
     client = app.test_client()
-    client.environ_base["HTTP_X_DOCCONVERTER"] = app.extensions["docconverter"]["key"]
-    state = app.extensions["docconverter"]
+    client.environ_base["HTTP_X_KEEPSAKECONVERT"] = app.extensions["keepsakeconvert"]["key"]
+    state = app.extensions["keepsakeconvert"]
     job = client.post("/api/files", data={"file": (io.BytesIO(b"kitten"), "private-name.txt")}).get_json()
     made = state["jobs"][job["id"]]
     made.result, made.state = made.path, "done"
-    with caplog.at_level("INFO", "docconverter.activity"):
+    with caplog.at_level("INFO", "keepsakeconvert.activity"):
         for ask in (f"/api/files/{job['id']}/link", "/api/bundle", "/api/bundle"):
             url = client.post(ask).get_json()["url"]
             with app.test_client().get(url) as first:
@@ -54,7 +54,7 @@ def test_save_links_work_once_and_bundles_are_cleaned_up(app, caplog):
 
 
 def test_every_start_has_its_own_key(tmp_path):
-    keys = {create_app(tmp_path / str(i)).extensions["docconverter"]["key"] for i in range(3)}
+    keys = {create_app(tmp_path / str(i)).extensions["keepsakeconvert"]["key"] for i in range(3)}
     assert len(keys) == 3 and all(len(k) >= 40 for k in keys)
 
 

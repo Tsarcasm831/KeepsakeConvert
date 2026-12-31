@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from docconverter import convert, engines, sandbox
+from keepsakeconvert import convert, engines, sandbox
 
 PROBE = """
 import os, socket, sys

@@ -335,13 +335,13 @@ class _Repair:
             else:
                 image.save(buffer, "PNG", icc_profile=icc)
             self.counter += 1
-            path = f"Pictures/docconverter{self.counter}.{'jpg' if keep == 'JPEG' else 'png'}"
+            path = f"Pictures/keepsakeconvert{self.counter}.{'jpg' if keep == 'JPEG' else 'png'}"
             self.files[path] = buffer.getvalue()
             entry = etree.SubElement(self.manifest, _n("manifest:file-entry"))
             entry.set(_n("manifest:full-path"), path)
             entry.set(_n("manifest:media-type"), "image/jpeg" if keep == "JPEG" else "image/png")
             new_fill = copy.deepcopy(fill)
-            new_fill.set(_n("draw:name"), f"DocConverter{self.counter}")
+            new_fill.set(_n("draw:name"), f"KeepsakeConvert{self.counter}")
             new_fill.attrib.pop(_n("draw:display-name"), None)
             new_fill.set(_n("xlink:href"), path)
             fill.getparent().append(new_fill)

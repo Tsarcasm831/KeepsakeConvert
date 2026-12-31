@@ -8,8 +8,8 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from docconverter import convert, engines, formats, media, sandbox
-from docconverter.engines import ConversionError
+from keepsakeconvert import convert, engines, formats, media, sandbox
+from keepsakeconvert.engines import ConversionError
 
 needs_ffmpeg = pytest.mark.skipif(not engines.available()["ffmpeg"], reason="needs FFmpeg")
 

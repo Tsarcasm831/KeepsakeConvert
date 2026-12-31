@@ -1,4 +1,4 @@
-# Sets up DocConverter: the free conversion programs, then its own Python packages.
+# Sets up KeepsakeConvert: the free conversion programs, then its own Python packages.
 # Safe to run again. It never restarts the computer.
 param([switch]$Shortcut)
 $ErrorActionPreference = 'Stop'
@@ -70,10 +70,10 @@ if ($LASTEXITCODE) { & $python -m ensurepip *> $null }
 & $python -m pip install --disable-pip-version-check --no-warn-script-location -q --only-binary=:all: --require-hashes -r requirements.lock
 if ($LASTEXITCODE) { Write-Host 'The Python packages could not be installed. Check the internet connection and run this again.'; exit 1 }
 if ($Shortcut) {
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'DocConverter.lnk'))
-    $link.TargetPath = "$PSScriptRoot\DocConverter.bat"
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'KeepsakeConvert.lnk'))
+    $link.TargetPath = "$PSScriptRoot\KeepsakeConvert.bat"
     $link.WorkingDirectory = $PSScriptRoot
     $link.WindowStyle = 7
     $link.Save()
 }
-Write-Host 'DocConverter is ready. Double-click DocConverter.bat to open it.'
+Write-Host 'KeepsakeConvert is ready. Double-click KeepsakeConvert.bat to open it.'

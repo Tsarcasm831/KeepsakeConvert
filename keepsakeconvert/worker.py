@@ -12,7 +12,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-INSIDE = "DOCCONVERTER_INSIDE"
+INSIDE = "KEEPSAKECONVERT_INSIDE"
 _ROOT = Path(__file__).resolve().parent
 
 
@@ -47,10 +47,10 @@ def call(task: str, *args, folder: Path, timeout: int = 900):
             sandbox.let_read(program)
         # Load the package by its own path: the folder around it stays closed to the container.
         boot = ("import sys, importlib.util as u; "
-                f"s = u.spec_from_file_location('docconverter', {str(_ROOT / '__init__.py')!r}, "
+                f"s = u.spec_from_file_location('keepsakeconvert', {str(_ROOT / '__init__.py')!r}, "
                 f"submodule_search_locations=[{str(_ROOT)!r}]); "
-                "m = u.module_from_spec(s); sys.modules['docconverter'] = m; s.loader.exec_module(m); "
-                "from docconverter import worker; worker.main()")
+                "m = u.module_from_spec(s); sys.modules['keepsakeconvert'] = m; s.loader.exec_module(m); "
+                "from keepsakeconvert import worker; worker.main()")
         code, printed = sandbox.run([str(python), "-I", "-B", "-W", "ignore", "-c", boot, str(home)], folder, home, timeout,
                                     extra={INSIDE: "1"})
         answer = home / "answer.json"

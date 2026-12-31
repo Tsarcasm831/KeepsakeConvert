@@ -64,7 +64,7 @@ select, input:not([type=file]) { background: var(--surface); border: 1px solid v
 .track::after { content: ""; display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--green); animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .note { color: var(--muted); font-size: .925rem; margin-top: .4rem; }
-.finish { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.25rem; }
+.finish { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; margin-top: 1.25rem; }
 .finish button { padding: .75rem 1.75rem; font-size: 1.0625rem; }
 
 dialog { width: min(40rem, calc(100vw - 2rem)); max-height: min(44rem, calc(100vh - 2rem)); padding: 1.25rem 1.5rem 1.5rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--ink); }

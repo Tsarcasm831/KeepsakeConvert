@@ -3,9 +3,9 @@ import zipfile
 
 import pytest
 
-from docconverter import convert, formats
-from docconverter.engines import ConversionError
-from docconverter.server import clean_name, create_app
+from keepsakeconvert import convert, formats
+from keepsakeconvert.engines import ConversionError
+from keepsakeconvert.server import clean_name, create_app
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def app(tmp_path):
 @pytest.fixture
 def client(app):
     client = app.test_client()
-    client.environ_base["HTTP_X_DOCCONVERTER"] = app.extensions["docconverter"]["key"]
+    client.environ_base["HTTP_X_KEEPSAKECONVERT"] = app.extensions["keepsakeconvert"]["key"]
     return client
 
 
@@ -82,7 +82,7 @@ def test_clean_name(name, expected):
 def test_other_sites_are_refused(client):
     assert client.get("/", headers={"Host": "evil.example"}).status_code == 403
     assert client.get("/", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
-    assert send(client, "a.txt", b"hello", headers={"X-DocConverter": "wrong"}).status_code == 403
+    assert send(client, "a.txt", b"hello", headers={"X-KeepsakeConvert": "wrong"}).status_code == 403
     assert client.get("/").status_code == 200
     assert "default-src 'none'" in client.get("/").headers["Content-Security-Policy"]
 
@@ -129,3 +129,9 @@ def test_deep_photoshop_files_can_be_read(tmp_path, packed):
     path.write_bytes(b"8BPS\0\1" + bytes(6) + struct.pack(">HIIHH", 3, size[1], size[0], 16, 3) + bytes(12) + body)
     image = convert._open_image(path)
     assert image.size == size and set(image.getdata()) == {colours}
+
+
+def test_a_batch_is_listed_in_one_go(client):
+    ids = {send(client, f"note {n}.txt", b"hello").get_json()["id"] for n in range(30)}
+    listed = client.get("/api/files").get_json()["files"]
+    assert {f["id"] for f in listed} == ids and all(f["state"] == "ready" for f in listed)

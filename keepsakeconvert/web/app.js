@@ -6,7 +6,7 @@ let choosing = null;
 // The key arrives behind the #, which is never sent anywhere, and stays in this window only.
 const given = location.hash.slice(1);
 if (given) { sessionStorage.setItem("key", given); history.replaceState(null, "", "/"); }
-const OURS = { "X-DocConverter": sessionStorage.getItem("key") || "" };
+const OURS = { "X-KeepsakeConvert": sessionStorage.getItem("key") || "" };
 
 function make(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -26,7 +26,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(path, { ...options, headers: { ...OURS, ...options.headers } });
   } catch {
-    throw new Error("DocConverter has stopped. Close this window and start it again.");
+    throw new Error("KeepsakeConvert has stopped. Close this window and start it again.");
   }
   const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Something went wrong. Try again.");
@@ -40,24 +40,66 @@ function complain(text) {
   $("notice").hidden = !problems.length;
 }
 
+const MOST = 500;
+
+// Folders arrive as entries that have to be opened one by one.
+async function unpack(entry) {
+  if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
+  const reader = entry.createReader();
+  const found = [];
+  for (;;) {
+    const some = await new Promise((ok, no) => reader.readEntries(ok, no)); // at most 100 at a time
+    if (!some.length || found.length > MOST) return found;
+    for (const inner of some) found.push(...await unpack(inner));
+  }
+}
+
+const HIDDEN = /^(\.|~\$|desktop\.ini$|thumbs\.db$)/i;
+
+async function dropped(transfer) {
+  const entries = [...transfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.some((entry) => entry.isDirectory)) return add(transfer.files);
+  try {
+    const lists = await Promise.all(entries.map(unpack));
+    const found = lists.flat().filter((file) => !HIDDEN.test(file.name));
+    if (found.length) await add(found); else complain("There are no files in that folder.");
+  } catch {
+    complain("That folder could not be read. Try dropping the files themselves.");
+  }
+}
+
 async function add(list) {
   complain();
-  await Promise.all([...list].map(async (file) => {
+  list = [...list];
+  const room = MOST - files.size;
+  if (list.length > room) {
+    complain(`Up to ${MOST} files fit in the list at once, so ${list.length - room} were left out.`);
+    list = list.slice(0, room);
+  }
+  // A few at a time, so that a large batch does not choke the window.
+  const queue = list.map((file) => {
     const key = crypto.randomUUID();
     files.set(key, { key, name: file.name, size: file.size, state: "adding" });
-    draw();
-    const form = new FormData();
-    form.append("file", file);
-    try {
-      const got = await api("/api/files", { method: "POST", body: form });
-      if (!files.has(key)) { api(`/api/files/${got.id}`, { method: "DELETE" }).catch(() => {}); return; }
-      files.set(key, { ...got, key, target: got.suggested[0] || "" });
-    } catch (error) {
-      files.delete(key);
-      complain(`${file.name}: ${error.message}`);
-    }
-    draw();
-  }));
+    return [key, file];
+  });
+  draw();
+  const worker = async () => { while (queue.length) await upload(...queue.shift()); };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+async function upload(key, file) {
+  if (!files.has(key)) return;
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const got = await api("/api/files", { method: "POST", body: form });
+    if (!files.has(key)) { api(`/api/files/${got.id}`, { method: "DELETE" }).catch(() => {}); return; }
+    files.set(key, { ...got, key, target: got.suggested[0] || "" });
+  } catch (error) {
+    files.delete(key);
+    complain(`${file.name}: ${error.message}`);
+  }
+  draw();
 }
 
 const SMALLER = "smaller";
@@ -68,9 +110,13 @@ function allTargets(file) {
 }
 
 function pick(file, target) {
+  choose(file, target);
+  draw();
+}
+
+function choose(file, target) {
   file.target = target;
   if (file.state === "done" || file.state === "failed") { file.state = "ready"; file.notes = []; file.message = ""; }
-  draw();
 }
 
 function settings() {
@@ -85,22 +131,42 @@ async function start(file) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: file.target, ...settings() }),
     });
-    while (files.has(file.key)) {
-      await new Promise((done) => setTimeout(done, 700));
-      if (!files.has(file.key)) return;
-      const now = await api(`/api/files/${file.id}`);
-      const changed = now.state !== file.state || now.message !== file.message;
-      Object.assign(file, { state: now.state, message: now.message, notes: now.notes, result: now.result });
-      if (changed) draw();
-      if (now.state === "done" || now.state === "failed") {
-        $("live").textContent = now.state === "done" ? `${file.name} is ready to save.` : `${file.name} could not be converted.`;
-        return;
-      }
-    }
+    file.started = true;
+    follow();
   } catch (error) {
     Object.assign(file, { state: "failed", message: error.message });
     draw();
   }
+}
+
+// One question for the whole list, however long it is.
+let following = false;
+async function follow() {
+  if (following) return;
+  following = true;
+  const pending = () => [...files.values()].filter((f) => f.started && ["waiting", "working"].includes(f.state));
+  try {
+    while (pending().length) {
+      await new Promise((done) => setTimeout(done, 700));
+      const all = new Map((await api("/api/files")).files.map((f) => [f.id, f]));
+      let changed = false;
+      for (const file of pending()) {
+        const now = all.get(file.id);
+        if (!now || (now.state === file.state && now.message === file.message)) continue;
+        Object.assign(file, { state: now.state, message: now.message, notes: now.notes, result: now.result });
+        changed = true;
+        if (now.state === "done" || now.state === "failed") {
+          file.started = false;
+          $("live").textContent = now.state === "done" ? `${file.name} is ready to save.` : `${file.name} could not be converted.`;
+        }
+      }
+      if (changed) draw();
+    }
+  } catch (error) {
+    for (const file of pending()) Object.assign(file, { state: "failed", message: error.message, started: false });
+    draw();
+  }
+  following = false;
 }
 
 function remove(file) {
@@ -170,12 +236,18 @@ function card(file) {
   return item;
 }
 
+// Many changes in a row become one redraw, which keeps long lists quick.
+let drawing = 0;
 function draw() {
+  drawing ||= setTimeout(() => { drawing = 0; paint(); }, 20);
+}
+
+function paint() {
   const focus = document.activeElement?.dataset?.focus;
   const list = [...files.values()];
   $("work").hidden = !list.length;
   $("drop").classList.toggle("small", list.length > 0);
-  $("drop").querySelector("h2").textContent = list.length ? "Drop more files here" : "Drop your files here";
+  $("drop").querySelector("h2").textContent = list.length ? "Drop more files here" : "Drop your files or folders here";
   $("files").replaceChildren(...list.map(card));
 
   const known = list.filter((f) => f.groups);
@@ -191,6 +263,10 @@ function draw() {
   $("convert-all").disabled = !waiting.length;
   $("convert-all").hidden = !waiting.length && !busy;
   $("convert-all").textContent = waiting.length > 1 ? `Convert ${waiting.length} files` : busy && !waiting.length ? "Converting" : "Convert";
+  const going = list.filter((f) => ["waiting", "working"].includes(f.state)).length;
+  const failed = list.filter((f) => f.state === "failed").length;
+  $("tally").textContent = list.length < 2 || !(going || done.length || failed) ? ""
+    : `${done.length} of ${list.length} ready${failed ? `, ${failed} could not be converted` : ""}`;
   $("save-all").hidden = done.length < 2;
   if (focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus();
 }
@@ -230,8 +306,13 @@ $("browse").onclick = () => $("picker").click();
 $("picker").onchange = () => { add($("picker").files); $("picker").value = ""; };
 $("settings-open").onclick = () => $("settings").showModal();
 $("clear").onclick = () => { complain(); [...files.values()].forEach(remove); };
-$("all").onchange = () => { if ($("all").value) for (const f of files.values()) if (f.groups && !["waiting", "working"].includes(f.state)) pick(f, $("all").value); };
-$("convert-all").onclick = () => { for (const f of files.values()) if (f.target && (f.state === "ready" || f.state === "failed")) start(f); };
+$("all").onchange = () => {
+  const wanted = $("all").value; // drawing the list resets it
+  if (!wanted) return;
+  for (const f of files.values()) if (f.groups && !["waiting", "working"].includes(f.state)) choose(f, wanted);
+  draw();
+};
+$("convert-all").onclick = () => { for (const f of [...files.values()]) if (f.target && (f.state === "ready" || f.state === "failed")) start(f); };
 $("save-all").onclick = () => save("/api/bundle");
 
 let depth = 0;
@@ -243,7 +324,7 @@ addEventListener("drop", (event) => {
   event.preventDefault();
   depth = 0;
   $("veil").hidden = true;
-  if (event.dataTransfer.files.length) add(event.dataTransfer.files);
+  if (event.dataTransfer.items.length) dropped(event.dataTransfer);
 });
 
 api("/api/info").then((info) => {

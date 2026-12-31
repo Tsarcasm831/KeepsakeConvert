@@ -1,4 +1,4 @@
-"""The local web server behind the DocConverter window. It listens on this computer only."""
+"""The local web server behind the KeepsakeConvert window. It listens on this computer only."""
 from __future__ import annotations
 
 import logging
@@ -21,8 +21,8 @@ WEB = Path(__file__).parent / "web"
 MAX_UPLOAD = 4 * 1024 ** 3
 MAX_FILES = 500
 BUNDLE_SECONDS = 15 * 60
-log = logging.getLogger("docconverter")
-note = logging.getLogger("docconverter.activity").info  # kept on disk: never a file name, path or key
+log = logging.getLogger("keepsakeconvert")
+note = logging.getLogger("keepsakeconvert.activity").info  # kept on disk: never a file name, path or key
 
 
 @dataclass
@@ -63,16 +63,16 @@ def clean_name(name: str) -> str:
 def create_app(workspace: Path | None = None) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD
-    root = workspace or Path(tempfile.mkdtemp(prefix="docconverter-"))
+    root = workspace or Path(tempfile.mkdtemp(prefix="keepsakeconvert-"))
     root.mkdir(parents=True, exist_ok=True)
     jobs: dict[str, Job] = {}
     links: dict[str, tuple[Path, str, float]] = {}
     lock = threading.Lock()
-    pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="convert")
+    pool = ThreadPoolExecutor(max_workers=engines.AT_ONCE, thread_name_prefix="convert")
     # Other programs and accounts on this computer can reach the port too, so
     # the window must show a key that is made afresh at every start.
     key = secrets.token_urlsafe(32)
-    app.extensions["docconverter"] = {"key": key, "root": root, "jobs": jobs, "seen": time.monotonic(), "goodbye": False, "pool": pool}
+    app.extensions["keepsakeconvert"] = {"key": key, "root": root, "jobs": jobs, "seen": time.monotonic(), "goodbye": False, "pool": pool}
 
     @app.before_request
     def guard():
@@ -89,10 +89,10 @@ def create_app(workspace: Path | None = None) -> Flask:
         # The page itself holds nothing private. Everything else needs the key, or
         # an unguessable link that was handed to someone who had it.
         if request.path.startswith("/api/"):
-            if not secrets.compare_digest(request.headers.get("X-DocConverter", "").encode(), key.encode()):
+            if not secrets.compare_digest(request.headers.get("X-KeepsakeConvert", "").encode(), key.encode()):
                 note("refused: no key")
-                return jsonify(error="Close this window and start DocConverter again."), 403
-            app.extensions["docconverter"].update(seen=time.monotonic(), goodbye=request.path == "/api/goodbye")
+                return jsonify(error="Close this window and start KeepsakeConvert again."), 403
+            app.extensions["keepsakeconvert"].update(seen=time.monotonic(), goodbye=request.path == "/api/goodbye")
 
     @app.after_request
     def headers(response):
@@ -213,6 +213,10 @@ def create_app(workspace: Path | None = None) -> Flask:
             note("error converting %s to %s", job.format, target)
         if job.id not in jobs:
             sandbox.remove(job.folder)
+
+    @app.get("/api/files")
+    def everything():
+        return jsonify(files=[job.view() for job in list(jobs.values())])
 
     @app.get("/api/files/<job_id>")
     def status(job_id):

@@ -49,7 +49,7 @@ def run(name: str, args: list[str], cwd: Path, timeout: int = 900) -> subprocess
     exe = find(name)
     if not exe:
         raise ConversionError(f"The {name} engine is not installed. Run setup.ps1 to install it.")
-    if os.environ.get("DOCCONVERTER_INSIDE"):  # the caller is caged, and so are its children
+    if os.environ.get("KEEPSAKECONVERT_INSIDE"):  # the caller is caged, and so are its children
         try:
             done = subprocess.run([exe, *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -57,9 +57,9 @@ def run(name: str, args: list[str], cwd: Path, timeout: int = 900) -> subprocess
             raise ConversionError("This file took too long to convert, so it was stopped.") from None
         return done
     command = [exe, *args]
-    sandbox.let_read(Path(exe).parent)
+    for program in (Path(exe).parent, _HERE):  # ours holds the filters that Pandoc and Calibre are given
+        sandbox.let_read(program)
     if name == "calibre":
-        sandbox.let_read(_HERE)
         command = [str(Path(exe).with_name("calibre-debug.exe")), "-e", str(_HERE / "calibre_shim.py"), "--", *args]
     home = cwd / f"box-{secrets.token_hex(3)}"
     home.mkdir()
@@ -100,8 +100,9 @@ _LO_SETTINGS = """<?xml version="1.0" encoding="UTF-8"?>
     f'<item oor:path="/org.openoffice.Office.{app}/Filter/Import/VBA"><prop oor:name="{what}" oor:op="fuse"><value>false</value></prop></item>\n'
     for app in ("Writer", "Calc", "Impress") for what in ("Load", "Save")) + "</oor:items>\n"
 
-ROOM = f"docconverter-lo{os.getpid()}-"
-_lo_slots = threading.BoundedSemaphore(4)
+ROOM = f"keepsakeconvert-lo{os.getpid()}-"
+AT_ONCE = min(max((os.cpu_count() or 4) // 3, 2), 6)  # conversions side by side
+_lo_slots = threading.BoundedSemaphore(AT_ONCE)
 
 
 def libreoffice(source: Path, target: str, out_dir: Path, infilter: str | None = None) -> Path:
