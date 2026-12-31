@@ -3,6 +3,9 @@
 !/.gitignore
 !/README.md
 !/KeepsakeConvert.bat
+!/LICENSE
+!/CONTRIBUTING.md
+!/docs/
 !/setup.ps1
 !/requirements*.txt
 !/requirements*.lock
