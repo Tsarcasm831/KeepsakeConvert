@@ -60,8 +60,11 @@ async function add(list) {
   }));
 }
 
+const SMALLER = "smaller";
+const label = (target) => (target === SMALLER ? "Make smaller" : target.toUpperCase());
+
 function allTargets(file) {
-  return Object.values(file.groups || {}).flat();
+  return [...Object.values(file.groups || {}).flat(), ...(file.canShrink ? [SMALLER] : [])];
 }
 
 function pick(file, target) {
@@ -71,7 +74,7 @@ function pick(file, target) {
 }
 
 function settings() {
-  return { pages: $("pages").value, dpi: +$("dpi").value, quality: +$("quality").value, language: $("language").value || "eng" };
+  return { pages: $("pages").value, dpi: +$("dpi").value, quality: +$("quality").value, language: $("language").value || "eng", strong: $("strength").value === "strong" };
 }
 
 async function start(file) {
@@ -116,13 +119,13 @@ async function save(from) {
 }
 
 function choices(file) {
-  const shown = [...file.suggested];
+  const shown = [...file.suggested, ...(file.canShrink ? [SMALLER] : [])];
   if (file.target && !shown.includes(file.target)) shown.push(file.target);
   const row = make("div", { className: "choices" });
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", `Convert ${file.name} to`);
   for (const target of shown) {
-    const button = make("button", { type: "button", textContent: target.toUpperCase(), title: names[target] || "", onclick: () => pick(file, target) });
+    const button = make("button", { type: "button", textContent: label(target), title: names[target] || "", onclick: () => pick(file, target) });
     button.setAttribute("aria-pressed", String(target === file.target));
     button.dataset.focus = `${file.key}-${target}`;
     row.append(button);
@@ -149,10 +152,11 @@ function card(file) {
   } else {
     below.append(choices(file));
     if (file.state === "done") {
-      const button = make("button", { type: "button", className: "primary", textContent: `Save ${file.target.toUpperCase()}`, onclick: () => save(`/api/files/${file.id}/link`) });
+      const button = make("button", { type: "button", className: "primary", textContent: `Save ${file.target === SMALLER ? "smaller file" : label(file.target)}`, onclick: () => save(`/api/files/${file.id}/link`) });
       button.dataset.focus = `${file.key}-save`;
       const zipped = file.result.name.endsWith(".zip") ? " (one file per page or sheet, in a zip)" : "";
-      const line = make("div", { className: "status" }, button, make("span", { textContent: `Ready, ${size(file.result.size)}${zipped}` }));
+      const saved = file.target === SMALLER ? `, ${Math.round(100 - (100 * file.result.size) / file.size)}% smaller` : "";
+      const line = make("div", { className: "status" }, button, make("span", { textContent: `Ready, ${size(file.result.size)}${saved}${zipped}` }));
       line.style.marginTop = ".75rem";
       below.append(line);
     } else if (file.state === "failed") {
@@ -178,7 +182,7 @@ function draw() {
   const shared = known.length ? allTargets(known[0]).filter((t) => known.every((f) => allTargets(f).includes(t))) : [];
   const same = known.length && known.every((f) => f.target === known[0].target) ? known[0].target : "";
   $("all").replaceChildren(make("option", { value: "", textContent: "Choose a format" }),
-    ...shared.map((t) => make("option", { value: t, textContent: `${t.toUpperCase()}, ${names[t]}` })));
+    ...shared.map((t) => make("option", { value: t, textContent: t === SMALLER ? label(t) : `${t.toUpperCase()}, ${names[t]}` })));
   $("all").value = shared.includes(same) ? same : "";
 
   const waiting = list.filter((f) => f.state === "ready" || f.state === "failed");
@@ -245,8 +249,8 @@ addEventListener("drop", (event) => {
 api("/api/info").then((info) => {
   names = info.names;
   const languages = new Intl.DisplayNames(["en"], { type: "language" });
-  const label = (code) => { try { return languages.of(code); } catch { return code; } };
-  $("language").replaceChildren(...info.languages.map((c) => make("option", { value: c, textContent: label(c) })));
+  const tongue = (code) => { try { return languages.of(code); } catch { return code; } };
+  $("language").replaceChildren(...info.languages.map((c) => make("option", { value: c, textContent: tongue(c) })));
   if (info.languages.includes("eng")) $("language").value = "eng";
   $("language-field").hidden = !info.languages.length;
   const missing = Object.entries(info.engines).filter(([, there]) => !there).map(([name]) => name);

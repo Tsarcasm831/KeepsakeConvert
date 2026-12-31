@@ -39,6 +39,7 @@ class Job:
     result: Path | None = None
     notes: list[str] = field(default_factory=list)
     run: int = 0
+    stop: threading.Event = field(default_factory=threading.Event)
 
     def view(self) -> dict:
         data = {"id": self.id, "name": self.name, "size": self.size, "format": self.format,
@@ -126,7 +127,7 @@ def create_app(workspace: Path | None = None) -> Flask:
     @app.get("/api/info")
     def info():
         return jsonify(version=__version__, engines=engines.available(), languages=convert.languages(),
-                       names={e: f.name for e, f in formats.FORMATS.items()})
+                       names={e: f.name for e, f in formats.FORMATS.items()} | {convert.SMALLER: "Same format, smaller file"})
 
     @app.get("/api/ping")
     def ping():
@@ -167,13 +168,15 @@ def create_app(workspace: Path | None = None) -> Flask:
         job = job_or_404(job_id)
         wanted = request.get_json(silent=True) or {}
         target = str(wanted.get("target", ""))
-        if target not in convert.routes(job.format) and not target == job.format == "pdf":
+        if (target not in convert.routes(job.format) and not target == job.format == "pdf"
+                and not (target == convert.SMALLER and convert.can_shrink(job.format))):
             return jsonify(error="That conversion isn't available."), 400
         try:
             options = convert.Options(
                 dpi=min(max(int(wanted.get("dpi", 200)), 50), 600),
                 quality=min(max(int(wanted.get("quality", 92)), 10), 100),
-                pages=str(wanted.get("pages", ""))[:200], language=str(wanted.get("language", "eng"))[:20])
+                pages=str(wanted.get("pages", ""))[:200], language=str(wanted.get("language", "eng"))[:20],
+                strong=wanted.get("strong") is True)
         except (TypeError, ValueError):
             return jsonify(error="Those settings aren't valid."), 400
         with lock:
@@ -188,6 +191,7 @@ def create_app(workspace: Path | None = None) -> Flask:
         if job.id not in jobs:
             return
         job.state, job.message = "working", "Starting"
+        sandbox.cancelled.set(job.stop)
         folder = job.folder / f"run{run}"
         for old in job.folder.glob("run*"):
             sandbox.remove(old)
@@ -220,6 +224,7 @@ def create_app(workspace: Path | None = None) -> Flask:
             job = jobs.pop(job_id, None)
         drop_bundles()  # it may hold the file that was just removed
         if job:
+            job.stop.set()
             note("deleted one %s and its copies", job.format)
             if job.state != "working":
                 sandbox.remove(job.folder)

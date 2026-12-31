@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from . import engines, formats, pubfix, safety, sandbox, worker, wordlayout
+from . import engines, formats, media, pubfix, safety, sandbox, shrink, worker, wordlayout
 from .engines import ConversionError
 
 
@@ -23,7 +23,9 @@ class Options:
     quality: int = 92
     pages: str = ""          # such as "1-3,7"; empty means all
     language: str = "eng"    # for reading scans
+    strong: bool = False     # when making files smaller: much smaller, with visible loss
     notes: list[str] = field(default_factory=list)
+    progress: Callable[[str], None] = lambda text: None
 
 
 @dataclass(frozen=True)
@@ -646,6 +648,31 @@ def _graph() -> dict[str, list[Step]]:
 _DEAD_ENDS = {"jpg", "png", "webp", "gif", "bmp", "tiff", "avif", "ico", "txt", "svg", "csv", "tsv"}
 
 
+# --- video and audio -----------------------------------------------------------
+
+_add(media.VIDEO_IN, [*media.VIDEO_OUT, *media.AUDIO_OUT, "gif"], "ffmpeg", 10, media.convert)
+_add(media.AUDIO_IN, media.AUDIO_OUT, "ffmpeg", 10, media.convert)
+_add(["gif"], ["mp4", "webm", "mov"], "ffmpeg", 10, media.convert)
+_MEDIA = {*media.VIDEO_IN, *media.VIDEO_OUT, *media.AUDIO_IN}
+
+
+# --- the same kind of file, but smaller ----------------------------------------
+
+SMALLER = "smaller"  # stands in for a target format
+
+
+def _shrinker(kind: str) -> Step | None:
+    if kind in shrink.KINDS:
+        return Step(kind, kind, "builtin", 0, shrink.run(kind))
+    if kind in media.SHRINKS and engines.find("ffmpeg"):
+        return Step(kind, kind, "ffmpeg", 0, media.shrink(kind))
+    return None
+
+
+def can_shrink(kind: str) -> bool:
+    return _shrinker(kind) is not None
+
+
 @lru_cache(maxsize=None)
 def routes(source: str) -> dict[str, tuple[Step, ...]]:
     """The best chain of steps from a format to every format it can become."""
@@ -657,6 +684,8 @@ def routes(source: str) -> dict[str, tuple[Step, ...]]:
         if cost > best[here][0] or len(path) >= 4 or (path and here in _DEAD_ENDS):
             continue
         for step in _graph().get(here, []):
+            if path and (source in _MEDIA or step.target in _MEDIA):
+                continue  # sound and video convert in one go or not at all
             total = cost + step.cost + (3 if path else 0)
             if step.target != source and total < best.get(step.target, (10 ** 9,))[0]:
                 best[step.target] = (total, (*path, step))
@@ -670,7 +699,7 @@ _SUGGESTED = {
     "Publisher": ["pdf", "docx", "pptx", "png"], "Document": ["pdf", "docx", "odt", "txt"],
     "Spreadsheet": ["xlsx", "pdf", "csv", "ods"], "Presentation": ["pdf", "pptx", "odp", "png"],
     "E-book": ["epub", "pdf", "azw3", "docx"], "Image": ["jpg", "png", "pdf", "webp"],
-    "Drawing": ["pdf", "png", "svg", "jpg"],
+    "Drawing": ["pdf", "png", "svg", "jpg"], "Video": ["mp4", "mp3", "mov", "gif"], "Audio": ["mp3", "wav", "m4a", "flac"],
 }
 _FIRST = {"pdf": ["docx", "jpg", "png", "txt"], "heic": ["jpg", "png", "pdf", "webp"]}
 
@@ -685,7 +714,7 @@ def suggestions(source: str) -> dict:
             groups.setdefault(known.group, []).append(ext)
     if source == "pdf":
         groups.setdefault("Document", []).insert(0, "pdf")  # to keep only some pages
-    return {"suggested": favourites, "groups": groups}
+    return {"suggested": favourites, "groups": groups, "canShrink": can_shrink(source)}
 
 
 def _select_pages(path: Path, folder: Path, options: Options) -> Path:
@@ -701,6 +730,8 @@ def _select_pages(path: Path, folder: Path, options: Options) -> Path:
 
 def builtin(source: str, target: str):
     """The function behind a step that is done by our own Python code."""
+    if source == target:
+        return shrink.run(source)
     return next(s.run for s in _steps if (s.source, s.target) == (source, target) and s.engine in _OWN)
 
 
@@ -718,8 +749,11 @@ def _inside(made: str, folder: Path) -> Path:
 def convert(path: Path, source: str, target: str, folder: Path, options: Options,
             progress: Callable[[str], None] = lambda text: None) -> Path:
     """Convert a file, returning the result inside folder."""
+    smaller, options.progress = target == SMALLER, progress
     if source == target == "pdf":
         steps: tuple[Step, ...] = ()
+    elif target == SMALLER and can_shrink(source):
+        steps, target = (_shrinker(source),), source
     elif target in routes(source):
         steps = routes(source)[target]
     else:
@@ -730,7 +764,7 @@ def convert(path: Path, source: str, target: str, folder: Path, options: Options
         sandbox.share(folder)
     except OSError as error:
         raise ConversionError("The protected area for conversions could not be set up, so nothing was opened.") from error
-    settings = {"dpi": options.dpi, "quality": options.quality, "pages": options.pages, "language": options.language}
+    settings = {"dpi": options.dpi, "quality": options.quality, "pages": options.pages, "language": options.language, "strong": options.strong}
     (folder / "source").mkdir(exist_ok=True)
     current, trimmed = Path(shutil.copyfile(path, folder / "source" / path.name)), False
     for number in range(len(steps) + 1):
@@ -743,7 +777,7 @@ def convert(path: Path, source: str, target: str, folder: Path, options: Options
         if number == len(steps):
             break
         step = steps[number]
-        progress(f"Making {step.target.upper()}" + (f" (step {number + 1} of {len(steps)})" if len(steps) > 1 else ""))
+        progress("Making it smaller" if smaller else f"Making {step.target.upper()}" + (f" (step {number + 1} of {len(steps)})" if len(steps) > 1 else ""))
         work = folder / f"step{number}"
         work.mkdir(exist_ok=True)
         if step.source in safety.KINDS:
@@ -765,6 +799,11 @@ def convert(path: Path, source: str, target: str, folder: Path, options: Options
         if target in ("txt", "md", "html", "rst", "org", "tex", "csv", "tsv"):
             raise ConversionError("No readable text was found in this file.")
         raise ConversionError("The conversion produced an empty file.")
+    if smaller:
+        if current.stat().st_size >= path.stat().st_size * 0.97:
+            raise ConversionError("This file is already about as small as it can get" + (
+                "." if options.strong else ' at this setting. Try "Much smaller" in Settings.'))
+        current = current.replace(current.with_name(f"{path.stem} (smaller){current.suffix}"))
     if target == "html" and steps:
         safety.lock_down_page(current)
     return current

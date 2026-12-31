@@ -22,6 +22,7 @@ import subprocess
 import threading
 import time
 import winreg
+from contextvars import ContextVar
 from ctypes import wintypes as w
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +30,9 @@ from pathlib import Path
 NAME = "DocConverter.Worker"
 MEMORY = 6 * 1024 ** 3
 PROCESSES = 60
+
+# Set by whoever starts a conversion, to be able to stop it halfway.
+cancelled: ContextVar[threading.Event | None] = ContextVar("cancelled", default=None)
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 _userenv = ctypes.WinDLL("userenv", use_last_error=True)
@@ -329,7 +333,7 @@ def run(command: list[str], folder: Path, home: Path, timeout: float, container:
                                  flags=0x100, stdin=handles[0], stdout=handles[1], stderr=handles[1])
             block = ctypes.create_unicode_buffer(
                 "".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda i: i[0].upper())) + "\0")
-            flags = 0x80000 | 0x400 | 0x08000000 | 0x4  # extended info, unicode, no window, suspended
+            flags = 0x80000 | 0x400 | 0x08000000 | 0x4000 | 0x4  # extended info, unicode, no window, low priority, suspended
             details = (command[0], ctypes.create_unicode_buffer(subprocess.list2cmdline(command)), None, None, True, flags,
                        block, str(folder), ctypes.byref(start), ctypes.byref(info))
             if container:
@@ -341,7 +345,10 @@ def run(command: list[str], folder: Path, home: Path, timeout: float, container:
             _kernel.TerminateProcess(info.process, 1)
             raise error
         _kernel.ResumeThread(info.thread)
-        if _kernel.WaitForSingleObject(info.process, int(timeout * 1000)):
+        ends, stop = time.monotonic() + timeout, cancelled.get()
+        while (waiting := _kernel.WaitForSingleObject(info.process, 250)) and time.monotonic() < ends and not (stop and stop.is_set()):
+            pass
+        if waiting:
             code = None
         else:
             value = w.DWORD()

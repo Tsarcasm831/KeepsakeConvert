@@ -33,20 +33,37 @@ if ($missing) {
 # It lives in the runtime folder and does not touch any other Python on this computer.
 $python = "$PSScriptRoot\runtime\python.exe"
 $version = '3.14.11'
-$expected = '8a4fa1ea5416120d30b6488ac4757cd0ccca3f132e3b7da22d696ccad30090ae'
-if (-not (Test-Path $python) -or (& $python -c 'import platform; print(platform.python_version())') -ne $version) {
-    Write-Host "Downloading Python $version (about 15 MB) into the runtime folder..."
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('python-' + [guid]::NewGuid().ToString('N'))
+
+function Get-Checked([string]$Name, [string]$Url, [string]$Sha256, [scriptblock]$Use) {
+    # Download, compare with the checksum recorded here, and only then unpack.
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('setup-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory $work | Out-Null
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -UseBasicParsing "https://api.nuget.org/v3-flatcontainer/python/$version/python.$version.nupkg" -OutFile "$work\python.zip"
-        if ((Get-FileHash "$work\python.zip" -Algorithm SHA256).Hash -ne $expected) { throw 'The Python download is not the expected file, so it was not used.' }
-        Expand-Archive "$work\python.zip" "$work\package"
-        if (Test-Path "$PSScriptRoot\runtime") { Remove-Item "$PSScriptRoot\runtime" -Recurse -Force }
-        Copy-Item "$work\package\tools" "$PSScriptRoot\runtime" -Recurse
+        Invoke-WebRequest -UseBasicParsing $Url -OutFile "$work\file.zip"
+        if ((Get-FileHash "$work\file.zip" -Algorithm SHA256).Hash -ne $Sha256) { throw "The $Name download is not the expected file, so it was not used." }
+        Expand-Archive "$work\file.zip" "$work\package"
+        & $Use "$work\package"
     } finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+if (-not (Test-Path $python) -or (& $python -c 'import platform; print(platform.python_version())') -ne $version) {
+    Write-Host "Downloading Python $version (about 15 MB)..."
+    Get-Checked 'Python' "https://api.nuget.org/v3-flatcontainer/python/$version/python.$version.nupkg" '8a4fa1ea5416120d30b6488ac4757cd0ccca3f132e3b7da22d696ccad30090ae' {
+        param($package)
+        if (Test-Path "$PSScriptRoot\runtime") { Remove-Item "$PSScriptRoot\runtime" -Recurse -Force }
+        Copy-Item "$package\tools" "$PSScriptRoot\runtime" -Recurse
+    }
+}
+$ffmpeg = "$PSScriptRoot\engines\ffmpeg"
+if (-not (Test-Path "$ffmpeg\ffmpeg.exe") -or -not (Test-Path "$ffmpeg\ffprobe.exe")) {
+    Write-Host 'Downloading FFmpeg 9.1, for video and audio (about 120 MB)...'
+    Get-Checked 'FFmpeg' 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd' {
+        param($package)
+        New-Item -ItemType Directory -Force $ffmpeg | Out-Null
+        Get-ChildItem $package -Recurse -File | Where-Object { $_.Name -in 'ffmpeg.exe', 'ffprobe.exe', 'LICENSE' } | Copy-Item -Destination $ffmpeg
+    }
 }
 & $python -m pip --version *> $null
 if ($LASTEXITCODE) { & $python -m ensurepip *> $null }

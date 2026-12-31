@@ -66,8 +66,8 @@ def watch(app, stop) -> None:
         time.sleep(5)
         quiet = time.monotonic() - state["seen"]
         busy = any(j.state in ("waiting", "working") for j in list(state["jobs"].values()))
-        if not busy and quiet > (GOODBYE_SECONDS if state["goodbye"] else IDLE_HOURS * 3600):
-            stop()
+        if quiet > GOODBYE_SECONDS if state["goodbye"] else quiet > IDLE_HOURS * 3600 and not busy:
+            stop()  # with the window gone, nobody could save what is still being made
 
 
 def main() -> None:
@@ -94,6 +94,13 @@ def main() -> None:
     print(f"DocConverter is running at {url}\nClose this window to stop it.", flush=True)
 
     def stop() -> None:
+        jobs = list(app.extensions["docconverter"]["jobs"].values())
+        for job in jobs:
+            job.stop.set()
+        for _ in range(50):  # let the converters let go of their files
+            if not any(j.state == "working" for j in jobs):
+                break
+            time.sleep(0.1)
         running.close()
         sandbox.remove(root)
         os._exit(0)

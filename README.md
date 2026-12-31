@@ -1,6 +1,7 @@
 # DocConverter
 
-Converts documents, e-books, spreadsheets, presentations and pictures on your own computer. Nothing is uploaded.
+Converts documents, e-books, spreadsheets, presentations, pictures, videos and music on your own computer, and makes
+them smaller. Nothing is uploaded.
 It was made to rescue Microsoft Publisher (`.pub`) files now that Microsoft has retired Publisher.
 
 ## Use it
@@ -14,7 +15,7 @@ Your original files are never changed. The working copies are deleted shortly af
 ## Set it up on another computer
 
 You need Windows 10 or 11. Right-click **setup.ps1** and choose **Run with PowerShell**. It asks before installing
-LibreOffice, Calibre, Pandoc and Tesseract, puts a private copy of Python in the `runtime` folder, and never restarts the computer.
+LibreOffice, Calibre, Pandoc and Tesseract, puts private copies of Python and FFmpeg in this folder, and never restarts the computer.
 For a desktop shortcut, run `powershell -ExecutionPolicy Bypass -File setup.ps1 -Shortcut`.
 
 ## What it converts
@@ -28,6 +29,11 @@ For a desktop shortcut, run `powershell -ExecutionPolicy Bypass -File setup.ps1 
 | E-books | epub, mobi, azw3, azw, fb2, lit, pdb, cbz | epub, mobi, azw3, fb2 |
 | Pictures | jpg, png, webp, gif, tiff, bmp, heic, avif, ico, psd, tga | jpg, png, webp, gif, tiff, bmp, avif, ico |
 | Drawings | svg, vsd, vsdx, cdr, wmf, emf, eps, odg | svg, odg |
+| Video | mp4, mov, mkv, webm, avi, wmv, flv, mpg, ts, 3gp, ogv, m4v | mp4, mov, mkv, webm, avi, wmv, mpg, gif, or just the sound |
+| Audio | mp3, wav, m4a, aac, flac, ogg, opus, wma, aiff, amr | mp3, wav, m4a, aac, flac, ogg, opus, wma, aiff |
+
+**Make smaller** keeps the kind of file and shrinks what is in it: PDF, Word, Excel, PowerPoint, OpenDocument, EPUB,
+pictures, video and audio. Settings has a stronger level. Text is never touched.
 
 Most kinds convert to most others. Scans and photos of text are read automatically.
 
@@ -37,7 +43,7 @@ Most kinds convert to most others. Scans and photos of text are read automatical
 - Fonts that are not on this computer are replaced, which can move line breaks. Install the missing font and convert again.
 - PDF to Word has to guess at the layout. If you have the original file, convert that instead.
 - Password-protected and copy-protected files are refused.
-- Audio and video are not included.
+- Files can be up to 4 GB. Long videos take a while.
 
 ## How it stays private
 
@@ -62,3 +68,4 @@ page numbers, picture cropping and rotation, line breaks, linked columns. `docco
     runtime\python tests\matrix.py work\m libreoffice
     runtime\python tests\matrix.py work\m calibre pandoc builtin tesseract
     runtime\python tests\matrix.py work\m chains
+    runtime\python tests\media_matrix.py work\media

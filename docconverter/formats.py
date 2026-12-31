@@ -52,12 +52,23 @@ _GROUPS = {
         "vsdx": "Visio drawing", "cdr": "CorelDRAW drawing", "wmf": "Windows metafile",
         "emf": "Enhanced metafile", "eps": "Encapsulated PostScript",
     },
+    "Video": {
+        "mp4": "MP4 video", "mov": "Apple QuickTime video", "mkv": "Matroska video", "webm": "WebM video", "avi": "AVI video",
+        "wmv": "Windows Media video", "mpg": "MPEG video", "m4v": "iTunes video", "flv": "Flash video",
+        "ts": "Camera or TV recording", "3gp": "Older phone video", "ogv": "Ogg video",
+    },
+    "Audio": {
+        "mp3": "MP3 audio", "wav": "Wave audio", "m4a": "Apple audio", "aac": "AAC audio", "flac": "FLAC, lossless audio",
+        "ogg": "Ogg Vorbis audio", "opus": "Opus audio", "wma": "Windows Media audio", "aiff": "AIFF audio",
+        "amr": "Phone voice recording",
+    },
 }
 
 FORMATS = {ext: Format(ext, name, group) for group, items in _GROUPS.items() for ext, name in items.items()}
 ALIASES = {"jpeg": "jpg", "jpe": "jpg", "jfif": "jpg", "tif": "tiff", "htm": "html", "xhtml": "html",
            "markdown": "md", "text": "txt", "log": "txt", "heif": "heic", "latex": "tex", "tab": "tsv",
-           "prc": "mobi", "oxps": "xps", "dib": "bmp"}
+           "mpeg": "mpg", "mpe": "mpg", "vob": "mpg", "mts": "ts", "m2ts": "ts", "aif": "aiff", "aifc": "aiff", "3g2": "3gp",
+           "oga": "ogg", "wave": "wav", "m4b": "m4a", "divx": "avi", "qt": "mov", "prc": "mobi", "oxps": "xps", "dib": "bmp"}
 
 _OLE_STREAMS = [  # first match wins; Publisher files may embed the others
     ("Quill", "pub"), ("WordDocument", "doc"), ("Workbook", "xls"), ("Book", "xls"),
@@ -116,7 +127,21 @@ def detect(path: Path, filename: str | None = None) -> str | None:
     if head[:4] == b"RIFF" and head[8:11] == b"CDR":
         return "cdr"
     if head[4:8] == b"ftyp":
-        return "avif" if head[8:12] in (b"avif", b"avis") else "heic"
+        brand = head[8:12]
+        if brand in (b"avif", b"avis"):
+            return "avif"
+        if brand in (b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1"):
+            return "heic"
+        if brand[:3] in (b"M4A", b"M4B") or named == "m4a":  # many programs label songs as video
+            return "m4a"
+        if brand[:2] == b"qt":
+            return "mov"
+        if brand[:3] in (b"3gp", b"3g2"):
+            return "3gp"
+        return named if named in ("m4v", "mov", "3gp") else "mp4"
+    media = _media_kind(head, named)
+    if media:
+        return media
     if head[40:44] == b" EMF":
         return "emf"
     if head[60:68] in (b"BOOKMOBI", b"TEXtREAd"):
@@ -136,6 +161,36 @@ def detect(path: Path, filename: str | None = None) -> str | None:
     if b"<fictionbook" in start:
         return "fb2"
     return named or "txt"
+
+
+def _media_kind(head: bytes, named: str | None) -> str | None:
+    """Older video and audio files, by the way they begin."""
+    if head[:4] == b"RIFF":
+        return {b"AVI ": "avi", b"WAVE": "wav"}.get(head[8:12])
+    if head[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip") and named in ("mov", "mp4", "m4v"):
+        return "mov"
+    if head.startswith(b"\x1aE\xdf\xa3"):
+        return "webm" if b"webm" in head[:64] else "mkv"
+    if head.startswith(b"OggS"):
+        return "ogv" if b"theora" in head else "opus" if b"OpusHead" in head else "ogg"
+    if head.startswith(bytes.fromhex("3026b2758e66cf11")):
+        return named if named in ("wma", "wmv") else "wmv"
+    if head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC"):
+        return "aiff"
+    for magic, ext in ((b"fLaC", "flac"), (b"FLV\1", "flv"), (b"#!AMR", "amr"), (b"\0\0\1\xba", "mpg"), (b"\0\0\1\xb3", "mpg")):
+        if head.startswith(magic):
+            return ext
+    if head.startswith(b"ID3"):
+        return named if named in ("aac", "flac") else "mp3"
+    if head[0] == 0xFF and len(head) > 3:
+        if head[1] & 0xF6 == 0xF0:
+            return "aac"
+        if head[1] in (0xFB, 0xFA, 0xF3, 0xF2, 0xE3, 0xE2) and head[2] >> 4 not in (0, 15) and head[2] >> 2 & 3 != 3:
+            return "mp3"
+    for size, first in ((188, 0), (192, 4)):  # broadcast and camera recordings: a mark at every packet
+        if all(head[first + n * size:first + n * size + 1] == b"G" for n in range(8)):
+            return "ts"
+    return None
 
 
 def _zip_kind(path: Path) -> str | None:

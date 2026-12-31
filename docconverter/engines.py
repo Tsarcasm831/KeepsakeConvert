@@ -21,6 +21,8 @@ _CANDIDATES = {
     "calibre": ("ebook-convert", [_PF / "Calibre2/ebook-convert.exe"]),
     "pandoc": ("pandoc", [_LOCAL / "Pandoc/pandoc.exe", _PF / "Pandoc/pandoc.exe"]),
     "tesseract": ("tesseract", [_PF / "Tesseract-OCR/tesseract.exe"]),
+    "ffmpeg": ("ffmpeg", [_HERE.parent / "engines/ffmpeg/ffmpeg.exe"]),
+    "ffprobe": ("ffprobe", [_HERE.parent / "engines/ffmpeg/ffprobe.exe"]),
 }
 
 
@@ -39,7 +41,7 @@ def find(name: str) -> str | None:
 
 
 def available() -> dict[str, bool]:
-    return {name: find(name) is not None for name in _CANDIDATES}
+    return {name: find(name) is not None for name in _CANDIDATES if name != "ffprobe"}
 
 
 def run(name: str, args: list[str], cwd: Path, timeout: int = 900) -> subprocess.CompletedProcess:

@@ -17,7 +17,7 @@
 <main>
   <section id="drop" class="drop">
     <h2>Drop your files here</h2>
-    <p>Publisher, Word, PDF, Excel, PowerPoint, e-books, photos and more</p>
+    <p>Publisher, Word, PDF, Excel, PowerPoint, e-books, photos, videos, music and more</p>
     <button type="button" id="browse" class="primary">Choose files</button>
     <input type="file" id="picker" multiple hidden>
   </section>
@@ -76,6 +76,14 @@
       <option value="92" selected>High</option>
       <option value="100">Highest</option>
     </select>
+  </div>
+  <div class="field">
+    <label for="strength">When making files smaller</label>
+    <select id="strength" aria-describedby="strength-help">
+      <option value="normal" selected>Smaller, looks and sounds nearly the same</option>
+      <option value="strong">Much smaller, with some loss you may notice</option>
+    </select>
+    <small id="strength-help">Your original file is never changed.</small>
   </div>
   <div class="field" id="language-field">
     <label for="language">Language of scanned pages</label>
